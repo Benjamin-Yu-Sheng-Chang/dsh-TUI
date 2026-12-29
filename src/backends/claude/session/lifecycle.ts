@@ -131,8 +131,9 @@ export async function openClaudeSession(input: ClaudeSessionDeps): Promise<Agent
   let forceTimer: unknown
   /** The credential plan the live query runs on. */
   let authPlan: ClaudeAuthPlan = deps.auth?.plan ?? { source: 'claude-login', env: deps.env }
-  /** The CLI's config directory under the live plan's environment. */
-  const configDir = (): string => claudeConfigDir(authPlan.env.CLAUDE_CONFIG_DIR === undefined ? process.env : authPlan.env)
+  /** The CLI's config directory under the live plan's environment (a remote
+   *  CLI has none here: every read under this path finds nothing). */
+  const configDir = (): string => deps.host.remote ? '/dev/null' : claudeConfigDir(authPlan.env.CLAUDE_CONFIG_DIR === undefined ? process.env : authPlan.env)
   /** The model-routing env the CLI child applies (modelEnv.ts), read per
    *  run so a reconnect's renewed plan counts. */
   const childModelEnv = (): Record<string, string | undefined> => mergedModelEnv(
@@ -308,7 +309,7 @@ export async function openClaudeSession(input: ClaudeSessionDeps): Promise<Agent
     return { inbox, abortController, query, ...(flagSettings === undefined ? {} : { flagSettings }), consumer: Promise.resolve() }
   }
   let run = startRun(resumed)
-  const inventory = createClaudeInventory({ cwd: deps.cwd, configDir, query: () => run.query })
+  const inventory = createClaudeInventory({ cwd: deps.cwd, remote: deps.host.remote, configDir, query: () => run.query })
   const sideQuery = createClaudeSideQuery({
     sdk: deps.sdk,
     cwd: deps.cwd,
@@ -664,6 +665,8 @@ export async function openClaudeSession(input: ClaudeSessionDeps): Promise<Agent
         },
       },
       ...controls.capabilities,
+      // Relay channels hold this machine's tokens.
+      ...(deps.host.remote ? { channels: undefined } : {}),
       ...store.sessionStoreCapabilities(),
       sideQuery,
       ...store.renameCapability(),
@@ -685,7 +688,7 @@ export async function openClaudeSession(input: ClaudeSessionDeps): Promise<Agent
         get currentSessionId() { return currentSessionId },
         get authPlan() { return authPlan },
       }),
-      transcript: createClaudeTranscriptHistory({
+      transcript: deps.host.remote ? undefined : createClaudeTranscriptHistory({
         sessionId: () => currentSessionId,
         cwd: deps.cwd,
         configDir,
@@ -701,7 +704,7 @@ export async function openClaudeSession(input: ClaudeSessionDeps): Promise<Agent
         },
       },
       auth: {
-        oauthProvider: authPlan.channel === true ? undefined : CLAUDE_OAUTH_PROVIDER,
+        oauthProvider: authPlan.channel === true || deps.host.remote ? undefined : CLAUDE_OAUTH_PROVIDER,
         status: auth.authStatus,
         async reconnect(): Promise<void> {
           auth.attempts = 0

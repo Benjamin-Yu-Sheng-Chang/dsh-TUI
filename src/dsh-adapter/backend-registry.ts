@@ -32,8 +32,10 @@ import { EXPECTED_PERMISSIONS } from '../adapter/spec/protocol-constants.js'
 import { assertBackendHandler, validateBackendSpec } from '../adapter/spec/tui-contributions.js'
 import { readCustomAcpBackends, validateCustomAcpBackend } from '../acpBackendsStore.js'
 import { cleanRenderText } from '../channel/sanitize.js'
+import { getLang } from '../i18n.js'
 import { setBackendMembershipCheck } from '../hostEntryRoute.js'
 import { BUILTIN_BACKEND_IDS, type KernelBackendId } from '../kernelPrefs.js'
+import { readRemoteTarget, remoteBackendId } from '../remoteTarget.js'
 import { logForDebugging } from '../utils/debug.js'
 import { expandHomePrefix } from '../utils/paths.js'
 import { backendAdmission, type BackendAdmission } from './backend-admission.js'
@@ -404,7 +406,32 @@ export function syncCustomAcpBackends(customEntries: readonly CustomAcpBackendEn
 // The built-in seed: dsh first, then the generated index in directory-name
 // order (claude, codex, …), then user-configured custom ACP entries.
 registerBackend({ manifest: DSH_MANIFEST })
-for (const entry of GENERATED_BACKENDS) registerBackend(entry)
+// `--remote`: this process serves one kernel on another machine. Its loader
+// connects; a failure there fails the boot. A native kernel keeps its manifest
+// and loses its local loader.
+const remoteTarget = readRemoteTarget()
+const remoteId = remoteTarget && remoteBackendId(remoteTarget)
+for (const entry of GENERATED_BACKENDS) if (entry.manifest.id !== remoteId) registerBackend(entry)
+if (remoteTarget !== undefined && remoteId !== undefined) {
+  const { host, kernel } = remoteTarget
+  const native = GENERATED_BACKENDS.find(entry => entry.manifest.id === remoteId)?.manifest
+  registerBackend({
+    manifest: {
+      ...(native ?? { inTree: false, capabilities: [...CUSTOM_ACP_CAPABILITIES], grants: [] }),
+      id: remoteId,
+      label: { kind: 'literal', text: `${native?.shortLabel ?? `${kernel} (ACP)`} @ ${host}` },
+      shortLabel: `${native?.shortLabel ?? kernel} @ ${host}`,
+    },
+    load: async () => {
+      if (kernel === 'codex') {
+        const { closeAllCodexHubs } = await import('../backends/codex/index.js')
+        return { closeAllCodexHubs, codexBackend: await (await import('../backends/codex/remote.js')).connectRemoteCodex(remoteTarget, getLang()) }
+      }
+      if (kernel === 'claude') return { claudeBackend: await (await import('../backends/claude/remote.js')).connectRemoteClaude(remoteTarget, getLang()) }
+      return { backend: await (await import('../backends/acp/remote.js')).connectRemoteAcp(remoteTarget, remoteId, getLang()) }
+    },
+  })
+}
 for (const customEntry of readCustomAcpBackends()) {
   try {
     upsertCustomAcpBackend(customEntry)

@@ -42,12 +42,23 @@ export interface CoreHost {
   currentGrantStore(): ReturnType<typeof readGrantStore>
 }
 
+/** A remote session's directory, described as such. This machine's workspaces
+ *  are not offered: none of them exists on the remote host. */
+function createRemoteWorkspaceRuntime(host: string): ReturnType<typeof createLocalWorkspaceRuntime> {
+  return {
+    ...createLocalWorkspaceRuntime(),
+    list: () => Promise.resolve([]),
+    resolve: () => Promise.resolve(undefined),
+    describe: cwd => ({ uri: `ssh://${host}${cwd}`, cwd, label: `${host}:${cwd}`, description: `${host}:${cwd}`, kind: 'provider', badge: 'SSH' }),
+  }
+}
+
 /**
  * Resolve the host seams and install the decision gate. The topology marker
  * is effectful state, so it is owned at acquisition: a later construction
  * failure rolls it back.
  */
-export function resolveCoreHost(ctx: ChannelHost, owner: Pick<ChannelOwner, 'own'>): CoreHost {
+export function resolveCoreHost(ctx: ChannelHost, owner: Pick<ChannelOwner, 'own'>, remoteHost?: string): CoreHost {
   const adapterRuntime = ctx.runtime
   // Backstop: the extensions row installs the decision-subscription gate,
   // but the channel is the dispatch path. A stale patch without that row (or
@@ -70,11 +81,12 @@ export function resolveCoreHost(ctx: ChannelHost, owner: Pick<ChannelOwner, 'own
   // the bundle patch's dsh-tui-workspaces row; absent the row (stale patch
   // or a bare embedder), degrade to the local-only runtime (one per channel).
   let localWorkspaces: ReturnType<typeof createLocalWorkspaceRuntime> | undefined
+  const remoteWorkspaces = remoteHost === undefined ? undefined : createRemoteWorkspaceRuntime(remoteHost)
   return {
     adapterRuntime,
     get themeHost() { return getHostThemes(ctx.get('tuiThemes') as TuiThemeRuntime | undefined) },
     get workspaceService() {
-      return getHostWorkspaceRuntime(ctx.get('tuiWorkspaces') as TuiWorkspaceRuntime | undefined)
+      return remoteWorkspaces ?? getHostWorkspaceRuntime(ctx.get('tuiWorkspaces') as TuiWorkspaceRuntime | undefined)
         ?? (localWorkspaces ??= createLocalWorkspaceRuntime())
     },
     get commandTrees() { return getHostCommandTrees(ctx.get('tuiCommandTrees') as TuiCommandTreeRuntime | undefined) },

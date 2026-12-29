@@ -80,6 +80,7 @@ const GATES = [
   'verify:agent-capabilities',
   'verify:acp-backend',
   'verify:acp-custom-registry',
+  'verify:remote-ssh',
   'verify:acp-followup-queue',
   'verify:approval-diff-panel',
   'verify:acp-commands-ux',

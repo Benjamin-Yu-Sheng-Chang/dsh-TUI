@@ -232,6 +232,9 @@ export interface BackendHost {
   locale(): BackendLocale
   /** The running TUI's version, when it can be read from `package.json`. */
   readonly appVersion?: string
+  /** The kernel runs on another machine: its paths must not be opened here, and
+   *  nothing of this machine's accounts applies to it. */
+  readonly remote?: true
   /** Stored channel tokens, when the host provides its credential service. */
   readonly tokenStore?: BackendTokenStore
   /** Opt-in diagnostics; never stdout while the TUI renders. */
@@ -320,5 +323,8 @@ export interface AgentBackend {
      *  over. Absent `dataDir` = nothing is remembered, never a guessed path. */
     sessionPrefs(host: BackendHost): BackendSessionPrefs
     resumeCommand(sessionId: string): string
+    /** Sessions run on another machine: `cwd` is a path there, so nothing on
+     *  this one may read, write or execute in it. */
+    readonly remote?: { readonly host: string; readonly cwd: string }
   }
 }

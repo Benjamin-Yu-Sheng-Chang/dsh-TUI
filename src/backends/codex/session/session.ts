@@ -152,7 +152,7 @@ export async function openCodexSession(deps: CodexSessionDeps): Promise<AgentSes
   }
   let threadId = opened.threadId
 
-  const ctx = createItemContext({ cwd: opened.cwd, debug, model: opened.model, ...(deps.now === undefined ? {} : { now: deps.now }) })
+  const ctx = createItemContext({ cwd: opened.cwd, remote: deps.host.remote, debug, model: opened.model, ...(deps.now === undefined ? {} : { now: deps.now }) })
   const settings: SettingsSnapshot = { model: opened.model, effort: opened.effort, modeId: opened.modeId, permissionMode: opened.permissionMode, approvalPolicy: opened.approvalPolicy, sandboxPolicy: opened.sandboxPolicy, collaborationMode: opened.collaborationMode }
   /** What a resubscribe sends: the same overrides the open sent, as they
    *  stand now (the mode and model the session runs). */
@@ -274,7 +274,7 @@ export async function openCodexSession(deps: CodexSessionDeps): Promise<AgentSes
   const asyncQuestions = createAsyncQuestions({ input, emit: events => emit(events, 'sync', true) })
 
   const activity = createCodexActivity({ clock, now: ctx.now, emit })
-  const subagents = createCodexSubagents({ hub, cwd: opened.cwd, threadId: () => threadId, nextSeq: ctx.nextSeq, now: ctx.now, emit: (events, wake) => deliver(events, wake ?? 'sync'), debug })
+  const subagents = createCodexSubagents({ hub, cwd: opened.cwd, remote: deps.host.remote, threadId: () => threadId, nextSeq: ctx.nextSeq, now: ctx.now, emit: (events, wake) => deliver(events, wake ?? 'sync'), debug })
   subagents.seed(replayHistory ?? [])
   const goals = createCodexGoals({ hub, threadId: () => threadId, emit, debug })
   const tasks = createCodexTasks({ hub, threadId: () => threadId, emit, now: ctx.now, clock, debug })
@@ -695,7 +695,7 @@ export async function openCodexSession(deps: CodexSessionDeps): Promise<AgentSes
       return status
     },
     capabilities: {
-      inventory: createCodexInventory({ hub, cwd: opened.cwd, codexHome, threadId: () => threadId }),
+      inventory: createCodexInventory({ hub, cwd: opened.cwd, remote: deps.host.remote, codexHome, threadId: () => threadId }),
       native: {},
       ...controls.capabilities,
       commands: commands.capability,
@@ -757,7 +757,7 @@ export async function openCodexSession(deps: CodexSessionDeps): Promise<AgentSes
       },
 
       sideQuery: sideQueries.capability,
-      ...(authBridge === undefined ? {} : { auth: authBridge.capability }),
+      ...(authBridge === undefined ? {} : { auth: deps.host.remote ? { ...authBridge.capability, oauthProvider: undefined } : authBridge.capability }),
       ...(deps.channels === undefined ? {} : { channels: deps.channels.capability }),
       permissions: {
         respond: (requestId, decision) => approvals.respond(requestId, decision),

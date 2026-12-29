@@ -120,7 +120,7 @@ export async function prepareCodexRuntime(target: OpenTarget, host: BackendHost,
     // can supply is not a startup failure — Codex itself rejects each turn —
     // so it is remembered and reported once at start instead.
     let missingProviderEnvKey: { readonly provider: string; readonly env: string } | undefined
-    if (launch.provider === undefined) {
+    if (launch.provider === undefined && !host.remote) {
       const providerId = str(config?.model_provider) || 'openai'
       const providerEnvKey = str(rec(rec(config?.model_providers)?.[providerId])?.env_key)
       if (providerEnvKey !== undefined && providerEnvKey !== '' && (settings.env[providerEnvKey] ?? '') === '') {
@@ -173,7 +173,7 @@ export async function prepareCodexRuntime(target: OpenTarget, host: BackendHost,
       auth = acquireCodexAuth({ hub, cwd, config, env, credential, externalAllowed: route.firstParty, skipStoredCredential: true, debug: host.debug })
       await auth.start()
     }
-    const rejoinNativeDaemon = target.kind !== 'resume' ? undefined : async (): Promise<CodexRuntime | undefined> => {
+    const rejoinNativeDaemon = target.kind !== 'resume' || host.remote ? undefined : async (): Promise<CodexRuntime | undefined> => {
       // Managed credentials and channel overrides belong to our private
       // child. Never install them in the user's shared background server.
       if (launch.provider !== undefined || auth.source === 'dsh-auth' || auth.managedFailed || settings.credentialMode === 'native-fallback') return undefined
@@ -261,8 +261,10 @@ export async function openCodexBackendSession(target: OpenTarget, host: BackendH
   const runtime = await prepareCodexRuntime(target, host, options)
   const open = (active: CodexRuntime): Promise<AgentSession> => openCodexSession({
     ...active, target,
+    // Relay channels hold this machine's tokens.
+    ...(host.remote ? { channels: undefined } : {}),
     prefs: options.prefs ?? (host.dataDir === undefined ? memoryCodexPrefs() : fileCodexPrefs(host.dataDir, host.debug)),
-    host: { debug: host.debug, locale: host.locale, sandboxAvailable: host.sandboxAvailable, mcpServers: host.mcpServers },
+    host: { debug: host.debug, locale: host.locale, sandboxAvailable: host.sandboxAvailable, mcpServers: host.mcpServers, remote: host.remote },
     doctor: { get bubblewrapMissing() { return active.hub.bubblewrapMissing } },
   })
   try {

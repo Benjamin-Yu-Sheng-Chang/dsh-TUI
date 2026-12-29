@@ -380,6 +380,13 @@ Pi 的这条路线是社区适配，不是 Pi 自带的 ACP 模式。核对的
 `subscribe()` 不要求先调用 `history()`，新建会话可以直接订阅。首次读取历史或订阅
 都会结束种子缓冲；订阅只接收之后的实时事件，不自动重放已有种子。
 
+`dsh-tui --remote` 用 `ssh -T` 作为同一适配器的子进程（`src/backends/shared/ssh.ts`）：ACP 客户端、
+Codex hub 的传输层，或 Claude SDK 的 `spawnClaudeCodeProcess`，分别接在各自的 `remote.ts`；
+`BackendHost.remote` 关闭读取本机文件与账户的部分。打开屏幕前
+先检查远端目录与命令，进程目录与会话 `cwd` 分开，ssh 只拿到白名单环境。远端目标由
+`src/remoteTarget.ts` 校验，路由上高于任何本机选择，失败即退出，不回退到本机内核。
+用法与限制见[配置文档](configuration.md#远端内核ssh)。
+
 ACP 会话与独立认证句柄都先把当前事件批次交给所有订阅者，再交付同步回调中产生的
 后续批次。因此一个订阅者立即答题时，其他订阅者仍先看到问题、再看到结算。
 每批保留发出时的订阅者快照，使同步关闭会话产生的结算不会因随后清理订阅而丢失。

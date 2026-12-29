@@ -70,6 +70,7 @@ export interface ClaudeSessionDeps {
      *  host that keeps nothing for this backend: the prefs and channel stores
      *  stay in memory rather than a path this backend guessed (D2, B-3). */
     readonly dataDir?: string
+    readonly remote?: true
     /** The language the TUI is showing, read live (B-3). */
     locale?(): BackendLocale
   }

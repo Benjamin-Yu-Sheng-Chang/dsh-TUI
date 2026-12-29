@@ -71,7 +71,7 @@ export function createCodexTranscriptHistory(deps: CodexTranscriptHistoryDeps): 
   let closed = false
   const weights = new Map<string, number>()
   let retainedChars = 0
-  const freshContext = (): ItemContext => createItemContext({ cwd: deps.cwd, debug: deps.ctx.debug, now: deps.ctx.now, model: deps.ctx.model })
+  const freshContext = (): ItemContext => createItemContext({ cwd: deps.cwd, remote: deps.ctx.remote, debug: deps.ctx.debug, now: deps.ctx.now, model: deps.ctx.model })
   const replay = (turns: readonly Rec[]): readonly AgentEvent[] => replayTurns(turns, freshContext())
   const keyOf = (turn: Rec): string => str(turn.id) ?? ''
   const bound = (): void => {

@@ -120,6 +120,7 @@ import {
   WORKSPACE_EXTRA_DIRECTORIES_ENV,
 } from './workspace.js'
 import { createLocalWorkspaceRuntime, getHostWorkspaceRuntime } from './workspaces.js'
+import { readRemoteTarget, remoteBackendId } from '../remoteTarget.js'
 import { trackHostSettingsSection, type TuiSettingsField, type TuiSettingsFieldWrite, type TuiSettingsSection } from './settings-sections.js'
 import { compositionRoot, outsideActivation, withHostRootCapability } from './host-access.js'
 import { rootContext } from './cordis-root.js'
@@ -1579,6 +1580,12 @@ export async function apply(ctx: Context, runtimeConfig: RuntimeConfig<Config>, 
   const configuredBackend = parseBackendChoice(config.backend)
   const rememberedBackend = readKernelPrefs().backend
   const entryKernel = runtimeOptions.entryKernel
+  // Only the package's own entry routes a remote launch; any other composition
+  // would open a kernel on this machine instead.
+  const remoteTarget = readRemoteTarget()
+  if (remoteTarget !== undefined && entryKernel !== remoteBackendId(remoteTarget)) {
+    throw new Error('dsh-tui: --remote needs the package entry; refusing to start a local kernel instead')
+  }
   const backendChoice: KernelBackendId = entryKernel ?? (dshInEntry ? DSH_BACKEND_ID : resolveRememberedBackend({
     ...(handoffBackend === undefined ? {} : { handoff: handoffBackend }),
     configured: configuredBackend,
@@ -1757,7 +1764,7 @@ export async function apply(ctx: Context, runtimeConfig: RuntimeConfig<Config>, 
           if (backendStartupAdopted) return
           void startup.then(opened => opened.session.dispose(), () => undefined).catch(() => undefined)
         }, 'dsh-tui deferred backend startup')
-        backendStart = { ...prepared, session: createStartingSession(prepared.backendId, sessionCwd), initialHistory: [] }
+        backendStart = { ...prepared, session: createStartingSession(prepared.backendId, prepared.cwd), initialHistory: [] }
       } else {
         backendStart = await openBackendStartup(ctx, backendModule, startupInput)
       }
@@ -2017,6 +2024,7 @@ export async function apply(ctx: Context, runtimeConfig: RuntimeConfig<Config>, 
     ...(backendStart === undefined || backendPermissions === undefined ? {} : {
       backendLabel: backendStart.label,
       openSession: backendStart.open,
+      ...(backendStart.remoteHost === undefined ? {} : { remoteHost: backendStart.remoteHost }),
       interaction: { permissions: backendPermissions, questions: questionStore },
       // The session browser, /resume, /fork and rewind.
       sessionCatalog: backendStart.catalog,
@@ -3688,7 +3696,8 @@ export async function apply(ctx: Context, runtimeConfig: RuntimeConfig<Config>, 
     // Kernel selector (/kernel and the launchpad row): the choice goes to
     // kernel.json and the exit funnel restarts onto that kernel with a new
     // session. The old kernel's sessions stay listed for /resume.
-    onSwitchBackend: switchBackend,
+    // A remote session offers neither the switch nor the local kernel probe.
+    ...(remoteTarget === undefined ? { onSwitchBackend: switchBackend } : { remoteSession: true }),
     // /channel: restart with a new session after the connection changed.
     onRestartFreshSession: restartFreshSession,
     // The backend registry as the picker sees it: the UI takes data, not the
@@ -3696,7 +3705,7 @@ export async function apply(ctx: Context, runtimeConfig: RuntimeConfig<Config>, 
     // that registered without an admission are not offered (B-2).
     kernelEntries: kernelEntriesOf(listOfferedBackends()),
     customAcp,
-    onProbeKernels: () => probeKernels(ctx, sessionCwd),
+    ...(remoteTarget === undefined ? { onProbeKernels: () => probeKernels(ctx, sessionCwd) } : {}),
     // The kernel picker's SDK install wizard (a dim row's Enter): the surface of
     // whichever row the user picked, looked up by id — the manifest says what to
     // install and with which executor, this host holds the actions.

@@ -286,6 +286,38 @@ const MSG = {
       `  恢复方法：\n` +
       `  rm -rf ${dir} 后重新运行 dsh-tui`,
   },
+  remoteSubcommand: {
+    en: name => `[dsh-tui] --remote does not apply to \`${name}\`, which runs on this machine; nothing was started.`,
+    zh: name => `[dsh-tui] --remote 不适用于在本机运行的 \`${name}\`；未启动任何内容。`,
+  },
+  remoteNeedsValue: {
+    en: flag => `[dsh-tui] ${flag} needs a value.`,
+    zh: flag => `[dsh-tui] ${flag} 需要一个值。`,
+  },
+  remoteLocalFolder: {
+    en: path => `[dsh-tui] ${path} names a folder on this machine. Use --remote-cwd for a folder on the remote host, or put prompt text after \`--\`.`,
+    zh: path => `[dsh-tui] ${path} 是本机目录。远端目录请用 --remote-cwd；若是提示词，请放在 \`--\` 之后。`,
+  },
+  remoteNeedsHost: {
+    en: '[dsh-tui] --remote-cwd needs --remote <host>.',
+    zh: '[dsh-tui] --remote-cwd 需要同时指定 --remote <主机>。',
+  },
+  remoteHostArg: {
+    en: flag => `[dsh-tui] ${flag} configures the DSH on this machine and cannot be combined with --remote.`,
+    zh: flag => `[dsh-tui] ${flag} 配置的是本机 DSH，不能与 --remote 同用。`,
+  },
+  remoteNeedsEntry: {
+    en: '[dsh-tui] --remote needs the package entry; unset DSH_TUI_HOST_ENTRY=0.',
+    zh: '[dsh-tui] --remote 需要本包入口；请取消 DSH_TUI_HOST_ENTRY=0。',
+  },
+  remoteNotBuilt: {
+    en: dir => `[dsh-tui] --remote needs this package's compiled files, which are missing under ${dir} (source checkout: pnpm compile).`,
+    zh: dir => `[dsh-tui] --remote 需要本包的编译产物，${dir} 下缺失（源码检出请运行 pnpm compile）。`,
+  },
+  remoteConnecting: {
+    en: host => `[dsh-tui] Connecting to ${host} over ssh…`,
+    zh: host => `[dsh-tui] 正在经 ssh 连接 ${host}…`,
+  },
   launchFailed: {
     en: err => `[dsh-tui] Failed to launch: ${err.message}`,
     zh: err => `[dsh-tui] 启动失败：${err.message}`,
@@ -641,6 +673,10 @@ const MSG = {
       `                         (acp-agy, acp-opencode, acp-gemini, acp-qwen, acp-pi),\n` +
       `                         custom ACP (~/.dsh-tui/acp-backends.json), or an installed plugin backend\n` +
       `                         (non-dsh backends: experimental)\n` +
+      `  --remote <host>        Run the kernel on an ssh host; the UI stays local.\n` +
+      `                         --backend dsh (default, via \`dsh --profile acp\`), claude, codex or an ACP preset;\n` +
+      `                         experimental, not equivalent to a local DSH session\n` +
+      `  --remote-cwd <path>    Working directory on that host (absolute or '~/path'; default: home)\n` +
       `  -- <prompt...>        Treat the remaining arguments as literal prompt text\n` +
       `  <path1|url>            Open this folder (or workspace URI) as the main directory\n` +
       `  [path2 ...]            Additional folders in the same workspace; collected only while\n` +
@@ -674,6 +710,10 @@ const MSG = {
       `                         （acp-agy, acp-opencode, acp-gemini, acp-qwen, acp-pi）、\n` +
       `                         自定义 ACP（~/.dsh-tui/acp-backends.json）或已安装的插件后端\n` +
       `                         （非 dsh 后端均为实验性）\n` +
+      `  --remote <主机>        经 ssh 在远端运行内核，界面留在本机。\n` +
+      `                         --backend dsh（默认，走 \`dsh --profile acp\`）、claude、codex 或 ACP 预设；\n` +
+      `                         实验性，与本地 DSH 会话不等价\n` +
+      `  --remote-cwd <路径>    远端工作目录（绝对路径或 '~/路径'；默认远端 home）\n` +
       `  -- <提示词...>         将剩余参数作为字面提示词\n` +
       `  <路径1|URL>            以该目录（或工作区 URI）作为主目录启动\n` +
       `  [路径2 ...]            同一工作区的附加目录；仅收集首个提示词或 -- 之前、\n` +
@@ -791,6 +831,20 @@ if (subcommand === 'update') {
     console.error(msg('updateUnknownArg')(updateArgs[0]))
     process.exit(2)
   }
+}
+// `--remote` is the only source of a remote target: one inherited from a parent
+// TUI must not redirect this launch.
+for (const key of ['DSH_TUI_REMOTE_HOST', 'DSH_TUI_REMOTE_CWD', 'DSH_TUI_REMOTE_KERNEL']) delete process.env[key]
+const remoteFail = text => {
+  console.error(text)
+  process.exit(2)
+}
+const isRemoteFlag = arg => /^--remote(?:-cwd)?(?:=|$)/u.test(arg)
+const literalArgs = process.argv.indexOf('--', 2)
+const remoteRequested = process.argv.slice(2, literalArgs === -1 ? undefined : literalArgs).some(isRemoteFlag)
+// `dsh` forwards its arguments untouched; every other subcommand works on this machine.
+if (remoteRequested && ['cli', 'run', '-p', '--print', 'session', 'models', 'skills', 'mcp', 'auth', 'capabilities', 'update', 'migrate', 'doctor', 'safe'].includes(subcommand)) {
+  remoteFail(msg('remoteSubcommand')(subcommand))
 }
 // Help/version stay readable. Unknown engines in migrated/profile manifests
 // are allowed; doctor exposes the uncertainty without breaking delegation.
@@ -1900,7 +1954,9 @@ if (subcommand === 'update') {
   let runtimePkgDir = ownDir
   let delegateToProfileBin = false
   let alignedFastPath = false
-  if (!runningInsideProfile && ownVersion !== undefined && process.env.DSH_TUI_NO_DELEGATE !== '1') {
+  // A remote launch stays in this copy: a profile copy without `--remote` would
+  // read the host as a prompt and start a kernel on this machine.
+  if (!runningInsideProfile && ownVersion !== undefined && process.env.DSH_TUI_NO_DELEGATE !== '1' && !remoteRequested) {
     if (!profileReady()) bootstrapProfile()
     const installed = profileVersion()
     // Refuse to delegate into a profile from an older release line: the profile
@@ -1935,7 +1991,7 @@ if (subcommand === 'update') {
   }
   if (!delegateToProfileBin) {
     // ─── profile 副本（或版本对齐直达快路径 / 源码运行）：完整启动逻辑 ───────
-    if (!alignedFastPath) {
+    if (!alignedFastPath && !remoteRequested) {
       let installedVersion
       try {
         installedVersion = JSON.parse(readFileSync(installedPkgPath, 'utf8')).version
@@ -1995,6 +2051,10 @@ if (subcommand === 'update') {
   // "each flag sets it, the last one wins" semantics — only a bare flag's
   // source depends on the backend, which may be named after it.
   const resumeFlags = []
+  const remote = {}
+  let backendFlag
+  // A launcher default (`dst.cmd` sets it to %CD%) names a folder of this machine.
+  if (remoteRequested) for (const key of ['DSH_TUI_WORKSPACE_TARGET', 'DSH_TUI_EXTRA_WORKSPACES']) delete process.env[key]
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     if (a === '--') {
@@ -2015,6 +2075,13 @@ if (subcommand === 'update') {
         continue
       }
     }
+    if (isRemoteFlag(a)) {
+      const [flag] = a.split('=', 1)
+      const value = a === flag ? argv[++i] : a.slice(flag.length + 1)
+      if (value === undefined || value === '' || (a === flag && value.startsWith('-'))) remoteFail(msg('remoteNeedsValue')(flag))
+      remote[flag === '--remote' ? 'host' : 'cwd'] = value
+      continue
+    }
     // `--backend <id>`: which agent backend the app opens its session with
     // (the row reads DSH_TUI_BACKEND; absent falls back to kernel.json, then dsh).
     if (a === '--backend' || a.startsWith('--backend=')) {
@@ -2030,6 +2097,7 @@ if (subcommand === 'update') {
         process.exit(2)
       }
       process.env.DSH_TUI_BACKEND = backend
+      backendFlag = backend
       continue
     }
     if (a === '--resume' || a === '-c' || a === '--continue' || a.startsWith('--resume=')) {
@@ -2066,6 +2134,7 @@ if (subcommand === 'update') {
       && a !== ''
       && (isWorkspaceUri(a) || isExplicitPathArgument(a) || inspectWorkspaceDirectory(a) === 'dir')
     ) {
+      if (remoteRequested) remoteFail(msg('remoteLocalFolder')(a))
       if (isWorkspaceUri(a)) {
         process.env.DSH_TUI_WORKSPACE_TARGET = a
       } else {
@@ -2084,6 +2153,25 @@ if (subcommand === 'update') {
       if (a.startsWith('-')) collectingWorkspaceExtras = false
       promptStarted = true
       args.push(a)
+    }
+  }
+  if (remoteRequested) {
+    if (remote.host === undefined) remoteFail(msg('remoteNeedsHost'))
+    if (hostArgs.length > 0) remoteFail(msg('remoteHostArg')(hostArgs[0]))
+    if (process.env.DSH_TUI_HOST_ENTRY === '0') remoteFail(msg('remoteNeedsEntry'))
+    const remoteModule = join(ownDir, 'lib', 'types', 'remoteTarget.js')
+    if (!existsSync(remoteModule) || !existsSync(resolvePkgEntry(ownDir, join('dsh-adapter', 'host-entry.js')))) {
+      remoteFail(msg('remoteNotBuilt')(join(ownDir, 'lib')))
+    }
+    const { parseRemoteTarget, remoteBackendId } = await import(pathToFileURL(remoteModule).href)
+    try {
+      const target = parseRemoteTarget({ ...remote, kernel: backendFlag }, lang)
+      process.env.DSH_TUI_REMOTE_HOST = target.host
+      process.env.DSH_TUI_REMOTE_KERNEL = target.kernel
+      if (target.cwd !== undefined) process.env.DSH_TUI_REMOTE_CWD = target.cwd
+      process.env.DSH_TUI_BACKEND = remoteBackendId(target)
+    } catch (error) {
+      remoteFail(`[dsh-tui] ${error.message}`)
     }
   }
   if (extraWorkspaces.length > 0) process.env.DSH_TUI_EXTRA_WORKSPACES = JSON.stringify(extraWorkspaces)
@@ -2155,7 +2243,15 @@ if (subcommand === 'update') {
     process.env.DSH_TUI_HOST_ENTRY_PATH = hostEntry
     process.env.DSH_TUI_PROFILE ??= PROFILE
     // The in-process DSH kernel reads the bundled guide skills like `dsh` does.
+    if (remoteRequested) console.error(msg('remoteConnecting')(remote.host))
     const result = await startEntrySession(hostEntry, args, withGuideSkillDir(process.env, runtimePkgDir))
+    // Safe mode and its retry start the DSH on this machine: a failed remote
+    // launch just ends.
+    if (remoteRequested) {
+      if (result.kind === 'error') console.error(msg('launchFailed')(result.error))
+      if (result.kind === 'signal') process.kill(process.pid, result.signal)
+      process.exit(result.kind === 'exit' ? result.code : 1)
+    }
     // 没有 dsh CLI：安全模式与排查提示都指向不存在的 `dsh --profile`（DSH 内核下
     // 入口已打印 noDsh），原样退出。
     if (result.kind === 'exit' && result.code !== 0 && !(await probeDsh())) process.exit(result.code)
