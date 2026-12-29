@@ -66,6 +66,15 @@ ACP agent 也共用这套界面：`acp-agy`、`acp-opencode`、`acp-gemini`、`a
 
 agy 已打开会话中的 `/login` 可列出声明的登录方法，并通过主机凭据库保存 Gemini Key。无界面主机可用 `openAgyAuthentication` 在打开聊天会话前认证。首次 TUI 启动登录、Google 登录链接传往远程设备仍有边界，见 [Antigravity 登录](docs/agent-backend-design.md#antigravity-登录与主机入口)。
 
+**通过 SSH 运行远端内核（实验性）。** 只需在本机安装一次 dsh-tui。每台远端主机需能通过 SSH 登录，并已安装相应的 agent CLI、完成认证。每个会话连接一台主机，例如
+
+```sh
+dsh-tui --remote devbox --backend codex --remote-cwd '~/project'
+dsh-tui --remote lab --backend claude
+```
+
+界面留在本机。Claude Code 和 Codex 使用各自的原生协议，DSH 使用 ACP profile，也支持内置的 ACP 预设。详见[配置与限制](docs/configuration.md#远端内核ssh)。
+
 <br>
 
 <h3 align="center">两族六套主题：雾蓝与樱</h3>

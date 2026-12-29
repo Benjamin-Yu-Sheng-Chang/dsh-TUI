@@ -38,6 +38,7 @@ function leaf(event: AgentEvent, lane: string, agentId: string, nextSeq: () => n
 export function createCodexSubagents(deps: {
   readonly hub: Pick<CodexHub, 'call'>
   readonly cwd: string
+  readonly remote?: true
   threadId(): string
   /** One monotonic sequence shared with the parent's ItemContext. */
   nextSeq(): number
@@ -56,7 +57,7 @@ export function createCodexSubagents(deps: {
     const existing = children.get(id)
     if (existing !== undefined) return existing
     const child: Child = { id, lane, parent, description, depth, ended: false,
-      live: createLiveTranslator(createItemContext({ cwd: deps.cwd, now, debug: deps.debug }), { model: '', effort: null, modeId: 'auto' }) }
+      live: createLiveTranslator(createItemContext({ cwd: deps.cwd, remote: deps.remote, now, debug: deps.debug }), { model: '', effort: null, modeId: 'auto' }) }
     children.set(id, child)
     if (children.size > MAX_CHILDREN) {
       const stale = [...children.values()].find(entry => entry.ended)
@@ -219,7 +220,7 @@ export function createCodexSubagents(deps: {
       const response = rec(await deps.hub.call(CLIENT.threadTurnsList, { threadId: id, limit: HISTORY_TURNS, sortDirection: 'desc', itemsView: 'full', ...(window?.sourceCursor === undefined ? {} : { cursor: window.sourceCursor }) }))
       if (!current(root, epoch)) throw new Error(codexText('codex-subagent-unavailable'))
       const turns = [...arr(response?.data)].reverse()
-      const context = createItemContext({ cwd: str(owned.thread.cwd) ?? deps.cwd, now })
+      const context = createItemContext({ cwd: str(owned.thread.cwd) ?? deps.cwd, remote: deps.remote, now })
       const child = children.get(id)!
       let seq = 0
       const events = replayTurns(turns, context).flatMap(event => {

@@ -48,7 +48,7 @@ export function claudeConfigDir(env: Readonly<Record<string, string | undefined>
 }
 
 /** A session id is a file name, never a path. */
-const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u
+export const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u
 
 /**
  * Find `<sessionId>.jsonl` under `<configDir>/projects/*` (the most recently

@@ -169,7 +169,7 @@ export function createSessionAuth(context: {
     }
     const route = routeLabel(context.authPlan)
     if (route !== undefined) lines.push(claudeText('claude-auth-route', { route }))
-    if (context.authPlan.source === 'claude-login' && await detectClaudeAuth(process.env, undefined) === 'missing' && context.account?.subscriptionType === undefined) {
+    if (context.authPlan.source === 'claude-login' && !deps.host.remote && await detectClaudeAuth(process.env, undefined) === 'missing' && context.account?.subscriptionType === undefined) {
       lines.push(claudeText('claude-auth-missing-hint'))
     }
     lines.push(claudeText('claude-auth-cli', { source: context.apiKeySource ?? claudeText('doctor-unknown'), token: context.account?.tokenSource ?? claudeText('doctor-unknown') }))

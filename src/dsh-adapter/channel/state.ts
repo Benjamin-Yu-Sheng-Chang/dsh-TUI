@@ -137,6 +137,9 @@ export interface ChannelLaunchOptions {
   /** User-facing name of the backend serving the session (capability
    *  snapshot, `cmd-unavailable-backend`); absent → the DSH label. */
   backendLabel?: string
+  /** The session runs on this ssh host: local shell, files, git and IDE
+   *  selections are off, because its cwd names a directory over there. */
+  remoteHost?: string
   /**
    * Open a session of the bound session's own backend: a fresh one (`/new`
    * on a non-DSH session) or a persisted one (`/resume`, the session

@@ -24,6 +24,7 @@ async function fileExists(path: string): Promise<boolean> {
 
 export function createClaudeInventory(deps: {
   readonly cwd: string
+  readonly remote?: true
   configDir(): string
   query(): InventoryQuery
 }) {
@@ -55,7 +56,7 @@ export function createClaudeInventory(deps: {
         // Commands include non-skills, and neither catalog supplies skill scopes.
         skills: names(init?.skills).map(name => ({ name, description: commands.find(command => command.name === name)?.description ?? '', scope: null })),
         subagents: names(init?.agents).map(name => ({ name, description: agents.find(agent => agent.name === name)?.description ?? '' })),
-        instructionFiles: [
+        instructionFiles: deps.remote ? [] : [
           { path: projectFile, scope: 'project', exists: projectExists },
           ...(nestedExists ? [{ path: nestedFile, scope: 'project' as const, exists: true }] : []),
           { path: userFile, scope: 'user', exists: userExists },

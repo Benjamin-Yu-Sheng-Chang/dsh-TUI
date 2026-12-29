@@ -24,9 +24,10 @@ export function createCodexInventory(deps: {
   readonly hub: CodexHub
   readonly cwd: string
   readonly codexHome: string
+  readonly remote?: true
   threadId(): string
 }): () => Promise<AgentInventory> {
-  const files = [
+  const files = deps.remote ? [] : [
     { path: resolve(deps.cwd, 'AGENTS.md'), scope: 'project' as const },
     { path: resolve(deps.codexHome, 'AGENTS.md'), scope: 'user' as const },
   ]

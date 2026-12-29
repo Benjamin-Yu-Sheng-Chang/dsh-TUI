@@ -8,6 +8,7 @@ import { ACP_BUILTIN_PRESET_IDS } from './adapter/ports/acp-backends.js'
 import { isBackendIdSyntax } from './agent/backend-manifest.js'
 import { readCustomAcpBackendIds } from './acpBackendsStore.js'
 import { BUILTIN_BACKEND_IDS, KERNEL_SWITCH_HANDOFF_ENV, parseBackendId, readKernelPrefs, resolveRememberedBackend, type KernelBackendId } from './kernelPrefs.js'
+import { REMOTE_HOST_ENV, readRemoteTarget, remoteBackendId } from './remoteTarget.js'
 import { profilePatchPath, readProfileTuiSettings } from './tuiSettingsFile.js'
 
 type BackendMembershipCheck = (value: unknown) => value is KernelBackendId
@@ -85,12 +86,14 @@ export function configuredBackend(
 }
 
 /** Whether the entry hands this launch to `dsh --profile`: a dynamic Config
- *  row decides the kernel there, unless a kernel-switch handoff outranks it. */
+ *  row decides the kernel there, unless a kernel-switch handoff outranks it.
+ *  A remote launch never does: that profile would run DSH on this machine. */
 export function delegatesToProfile(configured: KernelBackendId | 'dynamic' | undefined, env: NodeJS.ProcessEnv = process.env): boolean {
-  return configured === 'dynamic' && parseBackendId(env[KERNEL_SWITCH_HANDOFF_ENV]) === undefined
+  return env[REMOTE_HOST_ENV] === undefined && configured === 'dynamic' && parseBackendId(env[KERNEL_SWITCH_HANDOFF_ENV]) === undefined
 }
 
-/** The kernel this launch boots on, ranked as in the plugin (handoff → Config
+/** The kernel this launch boots on: a remote target first, over every local
+ *  choice; else ranked as in the plugin (handoff → Config
  *  row → DSH_TUI_BACKEND → kernel.json → dsh). An id that is not installed
  *  falls back to dsh like a typo, so the entry never mounts an unloadable kernel. */
 export function entryKernel(env: NodeJS.ProcessEnv = process.env, input: {
@@ -98,6 +101,8 @@ export function entryKernel(env: NodeJS.ProcessEnv = process.env, input: {
   readonly memoryFile?: string
   readonly customAcpFile?: string
 } = {}): KernelBackendId {
+  const remote = readRemoteTarget(env)
+  if (remote !== undefined) return remoteBackendId(remote)
   const handoff = parseBackendId(env[KERNEL_SWITCH_HANDOFF_ENV])
   const memory = readKernelPrefs(input.memoryFile).backend
   const isKnown = membershipCheck(input.customAcpFile)

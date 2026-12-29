@@ -73,7 +73,7 @@ export function sessionTaskCapabilities(context: {
     },
     tasks: {
       stop: taskId => stopTask(taskId),
-      readOutput: taskId => {
+      readOutput: deps.host.remote ? undefined : taskId => {
         const file = translator.outputFileOf(taskId)
         if (file === undefined) return Promise.reject(new Error(claudeText('claude-task-output-unknown', { id: taskId })))
         try {

@@ -38,6 +38,8 @@ export function createCoreReports(deps: {
   owner: Pick<ChannelOwner, 'current'>
   binding: Pick<ChannelBinding, 'session' | 'capture' | 'isCurrent'>
   state: () => Pick<ChannelState, 'rows' | 'model' | 'cwd' | 'contextWindow' | 'agentId' | 'backendCapabilities'>
+  /** The local directory `/export` writes to. */
+  exportDir(): string
 }) {
   /** `/doctor`: the backend-neutral facts plus the backend's own lines. */
   const doctorInfo = (): string[] => {
@@ -72,7 +74,7 @@ export function createCoreReports(deps: {
     }
     if (!current()) return null
     try {
-      const target = join(state.cwd, `dsh-tui-export-${Date.now()}.md`)
+      const target = join(deps.exportDir(), `dsh-tui-export-${Date.now()}.md`)
       writeFileSync(target, parts.join('\n'), 'utf8')
       return current() ? target : null
     } catch {

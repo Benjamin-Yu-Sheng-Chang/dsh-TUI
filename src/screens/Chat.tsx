@@ -559,6 +559,7 @@ export function Chat({
   onUpdate,
   onRestart,
   onSwitchBackend,
+  remoteSession = false,
   onRestartFreshSession,
   onProbeKernels,
   kernelEntries = EMPTY_KERNEL_ENTRIES,
@@ -618,6 +619,8 @@ export function Chat({
    * 当前宿主没有切换能力（选择器只提示，绝不假装）。
    */
   onSwitchBackend?: (backend: KernelBackendId) => void
+  /** Paths in this session name files on another machine: none is opened here. */
+  remoteSession?: boolean
   /**
    * 以新会话重启（组合根实现：走切换内核的同一条退出路径，不写 resume 目标，
    * 内核不变）。/channel 在激活渠道的连接变了时用它：运行中的 CLI 子进程
@@ -2364,10 +2367,11 @@ export function Chat({
   /** Run one file-action menu row: 0 = open file, 1 = reveal in file
    *  manager, 2 = copy absolute path. */
   const runFileAction = React.useCallback((index: number, path: string): void => {
-    if (index === 0) openFile(path)
+    if (index !== 2 && remoteSession) channel.notify(t('capability-unavailable-backend', { name: t(index === 0 ? 'file-actions-open' : 'file-actions-reveal') }), { color: 'warning' })
+    else if (index === 0) openFile(path)
     else if (index === 1) revealInFileManager(path)
     else void setClipboard(path).then(raw => { if (raw) writeRaw?.(raw) })
-  }, [writeRaw])
+  }, [writeRaw, remoteSession, channel])
 
   /** Shared open path for the modal image preview: composer `[Image #N]`
    *  tokens and transcript thumbnails both land here. */

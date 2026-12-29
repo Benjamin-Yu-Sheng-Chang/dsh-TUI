@@ -499,6 +499,8 @@ const GROUPS = {
     ['verify-production-react', ['node', 'scripts/verify-production-react.mjs']],
 // 本包入口的路由：内核判定排序、profile 补丁的 backend 钉、重启 argv、宿主 dsh 查找。
     ["verify-host-entry", ['node', '--import', 'tsx/esm', 'scripts/verify-host-entry.ts']],
+// `--remote`：假 ssh 上的远端 ACP 会话、凭据不外传、绝不回退本机、启动器拒绝路径。
+    ['verify-remote-ssh', ['node', '--import', 'tsx/esm', 'scripts/verify-remote-ssh.ts']],
     ['verify-vite-plus-host', ['node', '--import', 'tsx/esm', 'scripts/verify-vite-plus-host.ts', '--compiled']],
     ['verify-vite-plus-trampoline', ['node', '--import', 'tsx/esm', 'scripts/verify-vite-plus-trampoline.ts', '--compiled']],
 // 第三方插件的身份准入：真 Cordis 组合上驱动 armAdmissionLoader，面板带 manifest id；

@@ -99,7 +99,7 @@ export function pathImageFacade(id: string, path: string, cwd: string): ImageRef
 }
 
 /** userMessage.content image/localImage blocks, in their durable order. */
-export function transcriptImages(content: unknown, idPrefix: string, cwd: string): ImageRef[] {
+export function transcriptImages(content: unknown, idPrefix: string, cwd: string, remote?: true): ImageRef[] {
   const images: ImageRef[] = []
   arr(content).forEach((raw, index) => {
     const block = rec(raw)
@@ -107,17 +107,17 @@ export function transcriptImages(content: unknown, idPrefix: string, cwd: string
     const url = str(block?.url)
     const path = str(block?.path)
     const image = block?.type === 'image' && url !== undefined ? dataUrlImageFacade(id, url)
-      : block?.type === 'localImage' && path !== undefined ? pathImageFacade(id, path, cwd) : undefined
+      : block?.type === 'localImage' && path !== undefined && !remote ? pathImageFacade(id, path, cwd) : undefined
     if (image !== undefined) images.push(image)
   })
   return images
 }
 
 /** Native viewed/generated images. savedPath wins without decoding result. */
-export function itemImages(item: Rec, idPrefix: string, cwd: string): ImageRef[] {
-  if (item.type === 'imageView' && typeof item.path === 'string') return [pathImageFacade(idPrefix, item.path, cwd)]
+export function itemImages(item: Rec, idPrefix: string, cwd: string, remote?: true): ImageRef[] {
+  if (item.type === 'imageView' && typeof item.path === 'string') return remote ? [] : [pathImageFacade(idPrefix, item.path, cwd)]
   if (item.type !== 'imageGeneration' || item.status !== 'completed') return []
-  if (typeof item.savedPath === 'string' && item.savedPath !== '') return [pathImageFacade(idPrefix, item.savedPath, cwd)]
+  if (typeof item.savedPath === 'string' && item.savedPath !== '' && !remote) return [pathImageFacade(idPrefix, item.savedPath, cwd)]
   if (typeof item.result !== 'string' || item.result === '') return []
   const url = item.result.startsWith('data:') ? item.result : 'data:image/png;base64,' + item.result
   const image = dataUrlImageFacade(idPrefix, url)

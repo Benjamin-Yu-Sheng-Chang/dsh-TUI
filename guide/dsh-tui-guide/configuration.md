@@ -528,3 +528,26 @@ DeepSeek 流程必须经回调完成，**没有**手动粘贴授权码的回退�
 `dsh --config cordis.yml` 的裸示例默认使用 `~/.dsh-tui/sessions/`。
 
 权限相关配置与平台差异见[架构与限制](architecture.md#权限与安全边界)。
+
+## 远端内核（ssh）
+
+```sh
+dsh-tui --remote build_host --remote-cwd '~/project' --backend dsh
+```
+
+实验性。界面在本机运行；内核在远端运行，经 `ssh -T` 的 stdio 通信：`claude` 与 `codex` 使用各自的原生协议，其余为 ACP 服务。
+
+| 参数 | 含义 |
+|---|---|
+| `--remote <主机>` | `~/.ssh/config` 别名、主机名或 `user@host`；端口与跳板机写在 `~/.ssh/config` |
+| `--remote-cwd <路径>` | 远端的绝对路径或加引号的 `'~/路径'`；默认远端 home |
+| `--backend <id>` | `dsh`（默认，运行 `dsh --profile acp`）、`claude`、`codex`、`acp-agy`、`acp-opencode`、`acp-gemini`、`acp-qwen`、`acp-pi` |
+
+- 远端需要类 POSIX 登录 shell，agent 在该 shell 的 `PATH` 上，且 ssh 能免交互登录（密钥或 ssh agent）。agent 的登录在远端完成。远端命令通过非交互式登录 shell 启动，可能读不到仅在交互模式下导出的凭据。请避免启动脚本向标准输出写入提示，以免干扰协议。
+- 这里的 `dsh` 是 DSH 的 ACP 自动化 profile，不是原生内核：恢复会话不回放转录，没有模式、计划、待办与 DSH 命令。
+- 远端启动绝不回退到本机。`!` 命令、`@` 文件内容、打开文件、IDE 连接、`/kernel` 切换与工作区切换均关闭；`/export` 写到本机的启动目录。
+- 远端命令不携带本机的 agent 凭据和 MCP 服务器配置。ssh agent、X11、端口与 Kerberos 转发均关闭。
+- `claude` 与 `codex` 使用远端自己的安装、登录、设置与会话；`claude` 仍需在本机安装 Claude Agent SDK。`/model`、`/effort` 与模式选择只在本会话有效，中转渠道关闭。
+- 远端 `claude` 总以 `default` 权限模式启动，不理会远端的 `defaultMode`。恢复会话需用 `--resume=<id>`；会话列表、分叉、回退、重命名、更早历史与后台任务输出不可用。
+- 远端 `codex` 只给出路径的图片不显示，会话列表没有预览。连接断开后最多向同一主机重试三次；其他内核不重连。
+- 拒绝插件后端与自定义 ACP 条目。

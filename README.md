@@ -65,6 +65,15 @@ ACP agents also use the shared UI: `acp-agy`, `acp-opencode`, `acp-gemini`, `acp
 
 For agy, an open session's `/login` offers advertised methods and saves Gemini keys through the host credential store. Headless hosts can authenticate before opening a conversation with `openAgyAuthentication`. First-start TUI login and delivery of Google sign-in links to remote devices still have the limits described in [Antigravity login](docs/agent-backend-design.en.md#antigravity-login-and-the-host-entry).
 
+**Remote kernels over SSH (experimental).** Install dsh-tui once on your computer. Each remote host needs SSH access and an authenticated agent CLI. Start a separate session for each host.
+
+```sh
+dsh-tui --remote devbox --backend codex --remote-cwd '~/project'
+dsh-tui --remote lab --backend claude
+```
+
+The UI stays local. Claude Code and Codex use their native protocols. DSH uses its ACP profile, and built-in ACP presets are also supported. See [setup and limits](docs/configuration.en.md#remote-kernels-over-ssh).
+
 <br>
 
 <h3 align="center">Two Theme Families: Mist Blue &amp; Sakura Pink</h3>

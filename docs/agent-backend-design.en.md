@@ -175,6 +175,14 @@ translator and numbering sequence. `subscribe()` also works without a prior
 ends seed buffering. Subscription delivers future live events without replaying
 the existing seed.
 
+`dsh-tui --remote` runs `ssh -T` as the child of the same adapter (`src/backends/shared/ssh.ts`): the ACP
+client, the Codex hub's transport, or the Claude SDK's `spawnClaudeCodeProcess`, each wired in its
+`remote.ts`. `BackendHost.remote` turns off what reads this machine's files or accounts.
+The remote directory and command are checked before the screen opens, the process directory
+is separate from the session `cwd`, and ssh receives an allowlisted environment. `src/remoteTarget.ts`
+validates the target; it outranks every local choice, and a failure exits instead of falling
+back to a local kernel. See [usage and limits](configuration.en.md#remote-kernels-over-ssh).
+
 ACP sessions and independent authentication handles deliver a batch to all
 subscribers before delivering events produced by synchronous observer actions.
 An immediate answer therefore cannot reach another subscriber before its

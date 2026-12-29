@@ -617,3 +617,26 @@ defaults to `$DSH_HOME/sessions` (normally `~/.dsh/sessions/`); direct
 
 See [Architecture and limitations](architecture.en.md#permissions-and-security-boundary)
 for permission behavior and platform differences.
+
+## Remote kernels over ssh
+
+```sh
+dsh-tui --remote build_host --remote-cwd '~/project' --backend dsh
+```
+
+Experimental. The UI runs here; the kernel runs on the host over `ssh -T` stdio: `claude` and `codex` with their native protocols, the rest as ACP servers.
+
+| Flag | Meaning |
+|---|---|
+| `--remote <host>` | A `~/.ssh/config` alias, host name or `user@host`. Ports and jump hosts belong in `~/.ssh/config` |
+| `--remote-cwd <path>` | Absolute or quoted `'~/path'` on that host; default: its home directory |
+| `--backend <id>` | `dsh` (default; runs `dsh --profile acp`), `claude`, `codex`, `acp-agy`, `acp-opencode`, `acp-gemini`, `acp-qwen`, `acp-pi` |
+
+- The host needs a POSIX-like login shell, the agent on that shell's `PATH`, and a key or ssh agent that logs in without a prompt. Sign in to the agent on the host. The remote command runs in a non-interactive login shell. Credentials exported only in interactive startup files may be unavailable. Keep startup messages off standard output so they do not interfere with the protocol.
+- `dsh` here is DSH's ACP automation profile, not the native kernel: resuming does not replay the transcript, and modes, plans, todos and DSH commands are absent.
+- A remote launch never falls back to this machine. `!` commands, `@` file contents, opening files, the IDE link, `/kernel` switching and workspace switching are off. `/export` writes to the local launch directory.
+- The launcher keeps local agent credentials and MCP server settings out of the remote command. It disables SSH agent, X11, port and Kerberos forwarding.
+- `claude` and `codex` use the host's own install, sign-in, settings and sessions; `claude` still needs the Claude Agent SDK installed here. `/model`, `/effort` and mode choices last for the session only, and relay channels are off.
+- Remote `claude` starts in the `default` permission mode whatever the host's `defaultMode` is. Resuming needs `--resume=<id>`; the session list, fork, rewind, rename, older history and background task output are unavailable.
+- Remote `codex` does not show images it names only by path, and does not preview sessions in the list. A dropped connection is retried up to three times on the same host; other kernels do not reconnect.
+- Plugin backends and custom ACP entries are refused.

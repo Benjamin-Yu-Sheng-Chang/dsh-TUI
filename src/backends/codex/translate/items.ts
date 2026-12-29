@@ -55,6 +55,8 @@ export interface OpenTool {
 
 export interface ItemContextOptions {
   readonly cwd: string
+  /** The kernel is on another machine: its image paths are not files here. */
+  readonly remote?: true
   readonly now?: () => number
   readonly debug?: (message: string) => void
   /** Where the numbering continues (a live translator after a replay). */
@@ -65,6 +67,7 @@ export interface ItemContextOptions {
 /** The translator state live and replay share (and hand over). */
 export interface ItemContext {
   readonly cwd: string
+  readonly remote?: true
   readonly debug: (message: string) => void
   now(): number
   nextSeq(): number
@@ -100,6 +103,7 @@ export function createItemContext(options: ItemContextOptions): ItemContext {
   const clock = options.now ?? Date.now
   return {
     cwd: options.cwd,
+    remote: options.remote,
     debug: options.debug ?? (() => undefined),
     now: () => clock(),
     nextSeq: () => ++seq,
@@ -294,7 +298,7 @@ export function itemEvents(item: Rec, phase: 'started' | 'completed', ctx: ItemC
     case 'userMessage': {
       if (phase !== 'started') return out
       const { text, blocks } = userContent(item.content)
-      const images = transcriptImages(item.content, id, ctx.cwd)
+      const images = transcriptImages(item.content, id, ctx.cwd, ctx.remote)
       const clientId = str(item.clientId)
       rememberAnchor(ctx, id)
       const output = BASH_OUTPUT.exec(text)
@@ -407,7 +411,7 @@ export function itemEvents(item: Rec, phase: 'started' | 'completed', ctx: ItemC
     if (!ctx.openTools.has(id)) startCall()
     ctx.openTools.delete(id)
     const result = toolResultOf(item, ctx.cwd, ctx.words)
-    const images = itemImages(item, id, ctx.cwd)
+    const images = itemImages(item, id, ctx.cwd, ctx.remote)
     if (type === 'mcpToolCall') arr(rec(item.result)?.content).forEach((raw, index) => {
       const block = rec(raw)
       if (block?.type !== 'image') return

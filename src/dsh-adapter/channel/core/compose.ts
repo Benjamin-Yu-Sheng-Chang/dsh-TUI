@@ -131,12 +131,21 @@ export interface ChannelExtension {
 /** The core as an extension sees it. */
 export type CoreChannel = ReturnType<typeof createCoreChannel>
 
+/** A remote session's host: no local `shell` or `fs` stands in for the remote ones. */
+function withoutLocalExecution(host: ChannelHost): ChannelHost {
+  return Object.create(host, {
+    get: { value: (name: string): unknown => name === 'shell' || name === 'fs' ? undefined : host.get(name) },
+  }) as ChannelHost
+}
+
 export function createCoreChannel(
-  ctx: ChannelHost,
+  localCtx: ChannelHost,
   initialSession: AgentSession,
   options: ChannelLaunchOptions,
   owner: ChannelOwner,
 ) {
+  const { remoteHost } = options
+  const ctx = remoteHost === undefined ? localCtx : withoutLocalExecution(localCtx)
   const rowIds = { value: 0 }
   const binding: ChannelBinding = createChannelBinding(initialSession, owner)
   // A session that owns its own lifetime (no host registry disposes it, i.e.
@@ -144,7 +153,7 @@ export function createCoreChannel(
   // first, so a throw anywhere later in construction still stops it. Replaced
   // sessions are closed by the binding at adoption.
   owner.own(() => { binding.releaseOwned() })
-  const host: CoreHost = resolveCoreHost(ctx, owner)
+  const host: CoreHost = resolveCoreHost(ctx, owner, remoteHost)
 
   let extension: ChannelExtension = {}
   let started = false
@@ -292,7 +301,7 @@ export function createCoreChannel(
     currentSelection = undefined
     state.selection = undefined
     state.emit()
-    void ideChannel.rebind(state.cwd).catch(() => {})
+    if (remoteHost === undefined) void ideChannel.rebind(state.cwd).catch(() => {})
   }
   const selectionAttachments = createSelectionAttachments()
   // "Send to Chat": staged panel contexts are session-scoped like the
@@ -323,7 +332,7 @@ export function createCoreChannel(
     binding,
     state: () => state,
     host,
-    localFallback: () => extension.localFs !== false,
+    localFallback: () => remoteHost === undefined && extension.localFs !== false,
     // Read late: the session controls are built after the files.
     mcpServers: () => controls.mcpServers(),
   })
@@ -1042,7 +1051,7 @@ export function createCoreChannel(
       }
     },
   })
-  const reports = createCoreReports({ owner, binding, state: () => state })
+  const reports = createCoreReports({ owner, binding, state: () => state, exportDir: () => remoteHost === undefined ? state.cwd : process.cwd() })
   /**
    * Adopt the startup session once its open settles (`options.startup`). No
    * switch: no veto, no switched notice, and the rows stay. A failed open
@@ -1299,7 +1308,7 @@ export function createCoreChannel(
       if (options.startup === undefined) refreshGitBranch()
       if (extension.bind?.ownsSessionFacts !== true) state.emit()
       if (options.startup !== undefined) adoptStartup(options.startup)
-      else void ideChannel.start(process.env, ideLockDir(), state.cwd).catch(() => {})
+      else if (remoteHost === undefined) void ideChannel.start(process.env, ideLockDir(), state.cwd).catch(() => {})
       return state
     },
   }

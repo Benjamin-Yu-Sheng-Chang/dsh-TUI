@@ -38,7 +38,7 @@ export interface TransportOptions {
   readonly executable: string
   /** Arguments after the executable (`['app-server', ...overrides]`). */
   readonly args: readonly string[]
-  readonly env: Readonly<Record<string, string>>
+  readonly env: Readonly<NodeJS.ProcessEnv>
   readonly cwd: string
   readonly onLine: (line: string) => void
   readonly onStderr: (line: string) => void

@@ -348,7 +348,7 @@ export class AcpTranslator {
       events.push({ type: 'step.start', turn: this.turn, step: this.step })
     }
     this.afterTool = true
-    const todo = this.agentKey === 'agy' && call.name === 'update_steps'
+    const todo = (this.agentKey === 'agy' || this.agentKey === 'acp-agy') && call.name === 'update_steps'
     const name = todo ? 'update_steps' : acpToolName(call)
     this.tools.set(call.toolCallId, { step: this.step, name, todo, call: { toolCallId: call.toolCallId }, output: '' })
     events.push({ type: 'tool.call', seq: ++this.seq, turn: this.turn, step: this.step, callId: call.toolCallId, name, argsJson: JSON.stringify(acpToolInput(call)), presentation: todo ? { card: 'todo' } : acpCallPresentation(call, this.paths), time: now() })

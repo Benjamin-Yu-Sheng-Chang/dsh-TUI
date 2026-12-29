@@ -103,7 +103,8 @@ export async function prepareBackendStartup(ctx: Context, backend: AgentBackend,
 }) {
   const launch = backend.launch
   if (launch === undefined) throw new Error(`dsh-tui: backend "${backend.id}" does not support startup`)
-  const host = await createBackendHost(ctx, backend.id, input.cwd, input.stderr)
+  const cwd = launch.remote?.cwd ?? input.cwd
+  const host = await createBackendHost(ctx, backend.id, cwd, input.stderr)
   // An ACP agent's catalog appears only once detection has asked the agent.
   if (backend.catalog === undefined && typeof backend.detect === 'function') await backend.detect(host)
   const prefs = launch.sessionPrefs(host)
@@ -113,7 +114,7 @@ export async function prepareBackendStartup(ctx: Context, backend: AgentBackend,
     : requested.startsWith(`${backend.id}:`) ? requested.slice(backend.id.length + 1) : requested
   const start = async (): Promise<{ session: AgentSession; initialHistory: readonly AgentEvent[] }> => {
     if (resumeId === undefined) {
-      const session = await backend.open({ kind: 'create', cwd: input.cwd }, host)
+      const session = await backend.open({ kind: 'create', cwd }, host)
       const { reservation } = await reserveNewSession(formatSessionRef(session.ref))
       reservation.settle()
       return { session, initialHistory: [] }
@@ -148,6 +149,8 @@ export async function prepareBackendStartup(ctx: Context, backend: AgentBackend,
   return {
     // Boot and landing-page state use the target this backend actually opened.
     resumedSessionId: resumeId,
+    cwd,
+    remoteHost: launch.remote?.host,
     label: backend.descriptor.label,
     backendId: backend.id,
     catalog: backend.catalog,

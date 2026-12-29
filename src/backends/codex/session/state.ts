@@ -30,6 +30,7 @@ export interface CodexSessionDeps {
     debug(message: string): void
     readonly sandboxAvailable?: boolean
     readonly mcpServers?: readonly HostMcpServer[]
+    readonly remote?: true
     /** The host's live language, when the caller has one: a session the host
      *  opened has already installed it in `detect()`/`open()`, and a caller
      *  that builds the deps itself (a regression fixture) says so here or
